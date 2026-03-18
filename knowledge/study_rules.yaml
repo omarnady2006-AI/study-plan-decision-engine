@@ -1,0 +1,384 @@
+# knowledge/study_rules.yaml
+#
+# Study Planning Assistant — Supplementary Rule Set
+# ==================================================
+# Domain: Academic study-plan optimisation
+# Format: Declarative YAML consumed by KnowledgeBaseLoader
+#
+# These rules extend the core expert_system/knowledge/rules.yaml with
+# higher-level study-coaching intelligence.  They fire AFTER the
+# foundational urgency / load / stress rules and act on their conclusions.
+#
+# Rule categories
+# ---------------
+#   exam_proximity   — rules triggered by how close the exam is
+#   study_capacity   — rules about available time vs. required effort
+#   method_guidance  — learning-style-specific study method advice
+#   wellbeing        — fatigue, burnout prevention, pacing
+#   performance      — confidence and predicted outcome rules
+#   intervention     — escalation when multiple risk factors combine
+#
+# Priority scale (lower number = fires first)
+#   1  — foundational (should always run)
+#   3  — standard inference
+#   5  — conditional / specialised
+#   7  — intervention / escalation
+#   9  — last-resort defaults
+
+rules:
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # EXAM PROXIMITY
+  # ════════════════════════════════════════════════════════════════════════════
+
+  - id: exam_critical_window
+    description: >
+      Exam is within 7 days — enter critical preparation window.
+      Daily reviews, mock exams, and formula sheets become mandatory.
+    priority: 2
+    tags: [exam_proximity, critical]
+    conditions:
+      - fact: days_until_exam
+        op: lte
+        value: 7
+      - fact: days_until_exam
+        op: gt
+        value: 0
+    actions:
+      - type: set_fact
+        fact: in_critical_window
+        value: true
+      - type: set_fact
+        fact: revision_mode
+        value: intensive
+
+  - id: exam_moderate_window
+    description: >
+      Exam is 8–21 days away — moderate preparation phase.
+      Balance new content with active revision cycles.
+    priority: 2
+    tags: [exam_proximity]
+    conditions:
+      - fact: days_until_exam
+        op: gt
+        value: 7
+      - fact: days_until_exam
+        op: lte
+        value: 21
+    actions:
+      - type: set_fact
+        fact: in_critical_window
+        value: false
+      - type: set_fact
+        fact: revision_mode
+        value: moderate
+
+  - id: exam_comfortable_window
+    description: >
+      Exam is more than 21 days away — comfortable preparation phase.
+      Focus on deep understanding rather than memorisation.
+    priority: 2
+    tags: [exam_proximity]
+    conditions:
+      - fact: days_until_exam
+        op: gt
+        value: 21
+    actions:
+      - type: set_fact
+        fact: in_critical_window
+        value: false
+      - type: set_fact
+        fact: revision_mode
+        value: relaxed
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # STUDY CAPACITY
+  # ════════════════════════════════════════════════════════════════════════════
+
+  - id: capacity_adequate
+    description: >
+      Available study hours meet or exceed subject load requirements.
+      Student has sufficient time — focus on quality over quantity.
+    priority: 3
+    tags: [study_capacity]
+    conditions:
+      - fact: total_hours_available
+        op: gte_fact
+        value: total_hours_required
+    actions:
+      - type: set_fact
+        fact: time_pressure
+        value: low
+      - type: set_fact
+        fact: capacity_status
+        value: adequate
+
+  - id: capacity_tight
+    description: >
+      Available hours fall within 80% of requirements.
+      Prioritise hard subjects; consider reducing social commitments.
+    priority: 3
+    tags: [study_capacity]
+    conditions:
+      - fact: scaling_required
+        op: eq
+        value: true
+      - fact: total_hours_available
+        op: is_not_none
+    actions:
+      - type: set_fact
+        fact: time_pressure
+        value: high
+      - type: set_fact
+        fact: capacity_status
+        value: tight
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # LEARNING-METHOD GUIDANCE
+  # ════════════════════════════════════════════════════════════════════════════
+
+  - id: visual_learner_strategy
+    description: >
+      Visual learner — recommend diagrams, mind maps, colour-coded notes,
+      flowcharts, and short educational videos for all subjects.
+    priority: 4
+    tags: [method_guidance, visual]
+    conditions:
+      - fact: learning_style
+        op: eq
+        value: Visual
+    actions:
+      - type: set_fact
+        fact: recommended_method
+        value: Visual
+      - type: set_fact
+        fact: method_tools
+        value: "Mind maps · Flowcharts · Colour-coded notes · Video summaries"
+
+  - id: reading_learner_strategy
+    description: >
+      Reading/writing learner — recommend structured note-taking,
+      textbook chapters, summary sheets, and written self-quizzes.
+    priority: 4
+    tags: [method_guidance, reading]
+    conditions:
+      - fact: learning_style
+        op: eq
+        value: Reading
+    actions:
+      - type: set_fact
+        fact: recommended_method
+        value: Reading
+      - type: set_fact
+        fact: method_tools
+        value: "Textbook reading · Cornell notes · Written summaries · Glossaries"
+
+  - id: practice_learner_strategy
+    description: >
+      Kinesthetic/practice learner — recommend problem sets, past papers,
+      lab work, and hands-on exercises above passive reading.
+    priority: 4
+    tags: [method_guidance, practice]
+    conditions:
+      - fact: learning_style
+        op: eq
+        value: Practice
+    actions:
+      - type: set_fact
+        fact: recommended_method
+        value: Practice
+      - type: set_fact
+        fact: method_tools
+        value: "Past papers · Problem sets · Flashcards · Spaced repetition"
+
+  - id: mixed_learner_strategy
+    description: >
+      Mixed learner — alternate between visual, reading, and practice
+      methods across subjects for optimal retention.
+    priority: 4
+    tags: [method_guidance, mixed]
+    conditions:
+      - fact: learning_style
+        op: eq
+        value: Mixed
+    actions:
+      - type: set_fact
+        fact: recommended_method
+        value: Mixed
+      - type: set_fact
+        fact: method_tools
+        value: "Rotate: diagrams → notes → practice problems each session"
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # WELLBEING & PACING
+  # ════════════════════════════════════════════════════════════════════════════
+
+  - id: high_daily_load_warning
+    description: >
+      More than 7 hours/day triggers a burnout-risk advisory.
+      Enforce 45-minute focused blocks with mandatory 15-minute breaks.
+    priority: 3
+    tags: [wellbeing, fatigue]
+    conditions:
+      - fact: hours_per_day
+        op: gt
+        value: 7
+    actions:
+      - type: set_fact
+        fact: burnout_risk
+        value: true
+      - type: set_fact
+        fact: session_structure
+        value: "45-min study / 15-min break (Pomodoro × 4 then 30-min break)"
+
+  - id: moderate_daily_load_structure
+    description: >
+      4–7 hours/day — recommend structured sessions with short breaks.
+    priority: 4
+    tags: [wellbeing]
+    conditions:
+      - fact: hours_per_day
+        op: gte
+        value: 4
+      - fact: hours_per_day
+        op: lte
+        value: 7
+    actions:
+      - type: set_fact
+        fact: burnout_risk
+        value: false
+      - type: set_fact
+        fact: session_structure
+        value: "50-min study / 10-min break, long break after 3 sessions"
+
+  - id: light_daily_load_structure
+    description: >
+      Under 4 hours/day — light schedule; maximise efficiency per hour.
+    priority: 4
+    tags: [wellbeing]
+    conditions:
+      - fact: hours_per_day
+        op: lt
+        value: 4
+    actions:
+      - type: set_fact
+        fact: burnout_risk
+        value: false
+      - type: set_fact
+        fact: session_structure
+        value: "60-min study / 10-min break, single session per subject"
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # PERFORMANCE PREDICTION
+  # ════════════════════════════════════════════════════════════════════════════
+
+  - id: high_performance_forecast
+    description: >
+      High confidence score (≥75) with sufficient time → strong performance
+      predicted. Student is on track for exam success.
+    priority: 5
+    tags: [performance]
+    conditions:
+      - fact: confidence_score
+        op: gte
+        value: 75
+      - fact: time_pressure
+        op: eq
+        value: low
+    actions:
+      - type: set_fact
+        fact: performance_forecast
+        value: strong
+      - type: set_fact
+        fact: forecast_message
+        value: "On track — maintain consistency and review weak areas"
+
+  - id: medium_performance_forecast
+    description: >
+      Moderate confidence (50–74) — performance is achievable with focused effort.
+    priority: 5
+    tags: [performance]
+    conditions:
+      - fact: confidence_score
+        op: gte
+        value: 50
+      - fact: confidence_score
+        op: lt
+        value: 75
+    actions:
+      - type: set_fact
+        fact: performance_forecast
+        value: moderate
+      - type: set_fact
+        fact: forecast_message
+        value: "Achievable — prioritise hard subjects and do daily self-tests"
+
+  - id: low_performance_forecast
+    description: >
+      Confidence below 50 — immediate escalation required.
+      Seek additional resources, tutoring, or reduce subject count.
+    priority: 5
+    tags: [performance, intervention]
+    conditions:
+      - fact: confidence_score
+        op: lt
+        value: 50
+    actions:
+      - type: set_fact
+        fact: performance_forecast
+        value: at_risk
+      - type: set_fact
+        fact: forecast_message
+        value: "At risk — consider reducing subjects or seeking academic support"
+
+  # ════════════════════════════════════════════════════════════════════════════
+  # INTERVENTION (multi-factor escalation)
+  # ════════════════════════════════════════════════════════════════════════════
+
+  - id: triple_threat_intervention
+    description: >
+      Critical window + time pressure + burnout risk all active simultaneously.
+      Escalate to emergency plan: drop non-essential content, seek help,
+      implement strict triage by difficulty.
+    priority: 7
+    tags: [intervention, escalation]
+    conditions:
+      - fact: in_critical_window
+        op: eq
+        value: true
+      - fact: time_pressure
+        op: eq
+        value: high
+      - fact: burnout_risk
+        op: eq
+        value: true
+    actions:
+      - type: set_fact
+        fact: escalation_level
+        value: critical
+      - type: set_fact
+        fact: escalation_advice
+        value: >
+          CRITICAL: Exam imminent + overloaded + burnout risk. 
+          Focus ONLY on must-know topics. 
+          Eliminate low-value content. 
+          Contact your academic advisor immediately.
+
+  - id: standard_plan_ready
+    description: >
+      No escalation triggered — plan is within normal parameters.
+      Flag plan as ready for execution.
+    priority: 9
+    tags: [intervention]
+    conditions:
+      - fact: escalation_level
+        op: not_exists
+      - fact: performance_forecast
+        op: is_not_none
+    actions:
+      - type: set_fact
+        fact: escalation_level
+        value: none
+      - type: set_fact
+        fact: plan_ready
+        value: true

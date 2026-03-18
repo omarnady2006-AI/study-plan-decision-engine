@@ -1,0 +1,458 @@
+meta:
+  domain: study_plan
+  version: '2.0'
+  description: 'Rules for generating personalised study plans. Ported from the original
+    ES_original/rules.py lambda-based system into a fully declarative YAML knowledge
+    base.
+
+    '
+rules:
+- id: compute_total_hours
+  description: Compute total_hours_available = days_until_exam × hours_per_day
+  priority: 0
+  tags:
+  - preparation
+  conditions:
+  - fact: days_until_exam
+    op: is_not_none
+  - fact: hours_per_day
+    op: is_not_none
+  actions:
+  - type: call
+    handler: compute_total_hours
+- id: normalize_difficulties
+  description: Normalize subject difficulty labels (easy/medium/hard) to numeric (1/2/3)
+  priority: 0
+  tags:
+  - preparation
+  conditions:
+  - fact: subject_difficulties
+    op: is_not_none
+  actions:
+  - type: call
+    handler: normalize_difficulties
+- id: urgency_critical
+  description: Days until exam < 7 → urgency CRITICAL (5)
+  priority: 1
+  tags:
+  - urgency
+  conditions:
+  - fact: days_until_exam
+    op: lt
+    value: 7
+  actions:
+  - type: set_fact
+    fact: urgency
+    value: 5
+- id: urgency_high
+  description: Days until exam 7–13 → urgency HIGH (4)
+  priority: 1
+  tags:
+  - urgency
+  conditions:
+  - fact: days_until_exam
+    op: gte
+    value: 7
+  - fact: days_until_exam
+    op: lt
+    value: 14
+  actions:
+  - type: set_fact
+    fact: urgency
+    value: 4
+- id: urgency_medium
+  description: Days until exam 14–20 → urgency MEDIUM (3)
+  priority: 1
+  tags:
+  - urgency
+  conditions:
+  - fact: days_until_exam
+    op: gte
+    value: 14
+  - fact: days_until_exam
+    op: lt
+    value: 21
+  actions:
+  - type: set_fact
+    fact: urgency
+    value: 3
+- id: urgency_low
+  description: Days until exam 21–29 → urgency LOW (2)
+  priority: 1
+  tags:
+  - urgency
+  conditions:
+  - fact: days_until_exam
+    op: gte
+    value: 21
+  - fact: days_until_exam
+    op: lt
+    value: 30
+  actions:
+  - type: set_fact
+    fact: urgency
+    value: 2
+- id: urgency_minimal
+  description: Days until exam ≥ 30 → urgency MINIMAL (1)
+  priority: 1
+  tags:
+  - urgency
+  conditions:
+  - fact: days_until_exam
+    op: gte
+    value: 30
+  actions:
+  - type: set_fact
+    fact: urgency
+    value: 1
+- id: plan_type_intensive
+  description: Hours per day ≥ 5 → plan type INTENSIVE
+  priority: 2
+  tags:
+  - plan_type
+  conditions:
+  - fact: hours_per_day
+    op: gte
+    value: 5
+  actions:
+  - type: set_fact
+    fact: plan_type
+    value: Intensive
+- id: plan_type_regular
+  description: Hours per day 3–4.9 → plan type REGULAR
+  priority: 2
+  tags:
+  - plan_type
+  conditions:
+  - fact: hours_per_day
+    op: gte
+    value: 3
+  - fact: hours_per_day
+    op: lt
+    value: 5
+  actions:
+  - type: set_fact
+    fact: plan_type
+    value: Regular
+- id: plan_type_minimal
+  description: Hours per day < 3 → plan type MINIMAL
+  priority: 2
+  tags:
+  - plan_type
+  conditions:
+  - fact: hours_per_day
+    op: lt
+    value: 3
+  actions:
+  - type: set_fact
+    fact: plan_type
+    value: Minimal
+- id: critical_urgency_plan_override
+  description: 'Urgency CRITICAL + Minimal plan → upgrade to Regular (urgency override).
+    A student with fewer than 7 days cannot afford a Minimal plan.
+
+    '
+  priority: 3
+  tags:
+  - plan_type
+  - urgency
+  - interaction
+  conditions:
+  - fact: urgency
+    op: eq
+    value: 5
+  - fact: plan_type
+    op: eq
+    value: Minimal
+  actions:
+  - type: set_fact
+    fact: plan_type
+    value: Regular (Urgency Override)
+- id: stress_level_high
+  description: Urgency ≥ 4 → stress level HIGH
+  priority: 4
+  tags:
+  - stress
+  conditions:
+  - fact: urgency
+    op: gte
+    value: 4
+  actions:
+  - type: set_fact
+    fact: stress_level
+    value: high
+- id: stress_level_medium
+  description: Urgency = 3 → stress level MEDIUM
+  priority: 4
+  tags:
+  - stress
+  conditions:
+  - fact: urgency
+    op: eq
+    value: 3
+  actions:
+  - type: set_fact
+    fact: stress_level
+    value: medium
+- id: stress_level_low
+  description: Urgency ≤ 2 → stress level LOW
+  priority: 4
+  tags:
+  - stress
+  conditions:
+  - fact: urgency
+    op: lte
+    value: 2
+  actions:
+  - type: set_fact
+    fact: stress_level
+    value: low
+- id: fatigue_risk_high
+  description: Hours per day ≥ 6 → high fatigue risk; add break recommendation
+  priority: 5
+  tags:
+  - fatigue
+  conditions:
+  - fact: hours_per_day
+    op: gte
+    value: 6
+  actions:
+  - type: set_fact
+    fact: fatigue_risk
+    value: true
+  - type: set_fact
+    fact: recommendation_text
+    value: Take 15-minute breaks every hour to prevent burnout.
+- id: fatigue_risk_moderate
+  description: Hours per day 5–5.9 → moderate fatigue risk
+  priority: 5
+  tags:
+  - fatigue
+  conditions:
+  - fact: hours_per_day
+    op: gte
+    value: 5
+  - fact: hours_per_day
+    op: lt
+    value: 6
+  actions:
+  - type: set_fact
+    fact: fatigue_risk
+    value: false
+- id: fatigue_risk_low
+  description: Hours per day < 5 → low fatigue risk
+  priority: 5
+  tags:
+  - fatigue
+  conditions:
+  - fact: hours_per_day
+    op: lt
+    value: 5
+  actions:
+  - type: set_fact
+    fact: fatigue_risk
+    value: false
+- id: mark_has_hard_subjects
+  description: Flag that at least one subject has hard difficulty (normalized=3)
+  priority: 5
+  tags:
+  - allocation
+  - difficulty
+  conditions:
+  - fact: subject_difficulties_normalized
+    op: any_value_eq
+    value: 3
+  actions:
+  - type: set_fact
+    fact: has_hard_subjects
+    value: true
+- id: mark_has_easy_subjects
+  description: Flag that at least one subject has easy difficulty (normalized=1)
+  priority: 5
+  tags:
+  - allocation
+  - difficulty
+  conditions:
+  - fact: subject_difficulties_normalized
+    op: any_value_eq
+    value: 1
+  actions:
+  - type: set_fact
+    fact: has_easy_subjects
+    value: true
+- id: calculate_subject_load
+  description: 'Compute per-subject daily hours based on difficulty weighting. Hard
+    subjects receive +30%, easy subjects −20%. Within 14 days, hard subjects receive
+    an additional +15% urgency boost.
+
+    '
+  priority: 6
+  tags:
+  - allocation
+  conditions:
+  - fact: subjects
+    op: len_gt
+    value: 0
+  - fact: subject_difficulties_normalized
+    op: is_not_none
+  actions:
+  - type: call
+    handler: calculate_subject_load
+- id: scaling_required
+  description: 'Total available hours < total required hours → flag scaling needed.
+    Recommendation: prioritise high-difficulty subjects.
+
+    '
+  priority: 7
+  tags:
+  - scaling
+  conditions:
+  - fact: total_hours_available
+    op: lt_fact
+    value: total_hours_required
+  actions:
+  - type: set_fact
+    fact: scaling_required
+    value: true
+  - type: set_fact
+    fact: recommendation_text
+    value: Available hours are insufficient. Focus on high-difficulty subjects first.
+- id: scaling_not_required
+  description: Total available hours ≥ total required → no scaling needed
+  priority: 7
+  tags:
+  - scaling
+  conditions:
+  - fact: total_hours_available
+    op: gte_fact
+    value: total_hours_required
+  actions:
+  - type: set_fact
+    fact: scaling_required
+    value: false
+- id: confidence_very_high
+  description: Days ≥ 30 AND hours/day ≥ 4 → confidence 90%
+  priority: 8
+  tags:
+  - confidence
+  conditions:
+  - fact: days_until_exam
+    op: gte
+    value: 30
+  - fact: hours_per_day
+    op: gte
+    value: 4
+  actions:
+  - type: set_fact
+    fact: confidence_score
+    value: 90
+- id: confidence_high
+  description: Days ≥ 14 AND hours/day ≥ 3 → confidence 78%
+  priority: 7
+  tags:
+  - confidence
+  conditions:
+  - fact: days_until_exam
+    op: gte
+    value: 14
+  - fact: hours_per_day
+    op: gte
+    value: 3
+  actions:
+  - type: set_fact
+    fact: confidence_score
+    value: 78
+- id: confidence_medium
+  description: Days ≥ 7 AND hours/day ≥ 2 → confidence 62%
+  priority: 6
+  tags:
+  - confidence
+  conditions:
+  - fact: days_until_exam
+    op: gte
+    value: 7
+  - fact: hours_per_day
+    op: gte
+    value: 2
+  actions:
+  - type: set_fact
+    fact: confidence_score
+    value: 62
+- id: confidence_low_days
+  description: Days < 7 → confidence LOW (50%)
+  priority: 5
+  tags:
+  - confidence
+  conditions:
+  - fact: days_until_exam
+    op: lt
+    value: 7
+  actions:
+  - type: set_fact
+    fact: confidence_score
+    value: 50
+- id: confidence_low_hours
+  description: Hours/day < 2 → confidence LOW (50%)
+  priority: 5
+  tags:
+  - confidence
+  conditions:
+  - fact: hours_per_day
+    op: lt
+    value: 2
+  actions:
+  - type: set_fact
+    fact: confidence_score
+    value: 50
+- id: confidence_penalty_fatigue
+  description: Fatigue risk + confidence > 60 → reduce confidence by 10 (fatigue penalty)
+  priority: 9
+  tags:
+  - confidence
+  - fatigue
+  - interaction
+  conditions:
+  - fact: fatigue_risk
+    op: eq
+    value: true
+  - fact: confidence_score
+    op: gt
+    value: 60
+  actions:
+  - type: call
+    handler: reduce_confidence_for_fatigue
+- id: learning_style_default
+  description: Learning style not provided → default to Mixed
+  priority: 9
+  tags:
+  - learning_style
+  conditions:
+  - fact: learning_style
+    op: is_none
+  actions:
+  - type: set_fact
+    fact: learning_style
+    value: Mixed
+- id: adjust_hours_for_scaling
+  description: 'When scaling is required, proportionally reduce each subject''s daily
+    hours to fit within the available total. Fires exactly once (guarded by scaling_adjusted).
+
+    '
+  priority: 10
+  tags:
+  - allocation
+  - scaling
+  conditions:
+  - fact: scaling_required
+    op: eq
+    value: true
+  - fact: subject_load
+    op: is_not_none
+  - fact: scaling_adjusted
+    op: not_exists
+  actions:
+  - type: call
+    handler: adjust_hours_for_scaling
+  - type: set_fact
+    fact: scaling_adjusted
+    value: true

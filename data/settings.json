@@ -1,0 +1,43 @@
+{
+  "global": {
+    "appearance_mode": "dark"
+  },
+  "users": {
+    "1": {
+      "notifications": {
+        "email_reminders": true,
+        "push_notifications": true,
+        "study_alerts": false,
+        "daily_summary": true,
+        "exam_reminders": true
+      },
+      "preferences": {
+        "dark_mode": true,
+        "show_analytics": true,
+        "keyboard_shortcuts": false,
+        "compact_view": false,
+        "auto_generate_on_login": false,
+        "show_tips": true
+      },
+      "data_privacy": {
+        "export_study_data": false,
+        "auto_backup_plans": true,
+        "anonymize_analytics": false,
+        "sync_to_cloud": false
+      },
+      "study": {
+        "default_break_interval": 25,
+        "pomodoro_enabled": true,
+        "reminder_before_exam": 3,
+        "weekly_goal_hours": 20,
+        "session_length_minutes": 50
+      },
+      "display": {
+        "font_size": "Large",
+        "sidebar_width": "Normal",
+        "chart_animations": true,
+        "color_theme": "Forest Green"
+      }
+    }
+  }
+}
